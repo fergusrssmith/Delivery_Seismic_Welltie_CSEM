@@ -8,8 +8,12 @@ net-to-gross, rock properties and pore fluids.
 No Java and no Seismic Unix are needed. Data are read and written as HDF5,
 NumPy `.npz` or SEG-Y; old Java projects (`.su` files) can be imported once.
 
-The method is described in `../Docs/DeliveryPaper.pdf`. This port keeps the
-geology of that model. It does not replace it with a generic smooth inversion.
+The method is described in [`../Docs/DeliveryPaper.pdf`](../Docs/DeliveryPaper.pdf).
+This port keeps the geology of that model. It does not replace it with a
+generic smooth inversion.
+
+For an illustrated overview of the workflow and the example results, see the
+[top-level README](../README.md). This page is the technical reference.
 
 ## What makes Delivery different, and how the port keeps it
 
@@ -58,9 +62,14 @@ implemented; it is also switched off in the Java build.
 
 ```bash
 cd python
-pip install -e .[test]      # numpy and h5py
-pytest
+pip install -e ".[test]"             # core: numpy and h5py, plus pytest
+pip install -e ".[test,notebook]"    # also matplotlib, pandas and jupyter for the notebooks
+pytest                               # 49 tests, about a minute
 ```
+
+The notebooks write their data to `examples/*_data/` folders, which are not
+committed. Re-execute one with
+`jupyter nbconvert --to notebook --execute --inplace examples/synthetic_wedge.ipynb`.
 
 ## Tutorial
 
@@ -138,7 +147,7 @@ inv = Inversion.from_files("ModelDescription.xml", "priors.h5")
 results = inv.run(n_samples=500, seed=1)
 r = results[0]
 r.fluid_state_probabilities()   # e.g. {'bbb': 0.12, 'bgb': 0.88}
-r.fluid_probabilities()         # (layers, [brine, oil, lsg, gas])
+r.fluid_probabilities()         # (layers, [absent, brine, oil, lsg, gas]); present_only=False gives the raw 4 columns
 r.pinchout_probability()        # per layer
 r.quantile("thickness", [0.1, 0.5, 0.9])
 r.samples["z"]                  # layer-top depths hung from the reference layer

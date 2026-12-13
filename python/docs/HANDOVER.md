@@ -1,8 +1,38 @@
 # Handover: pydelivery (Python port of CSIRO Delivery)
 
-State as of 2026-12-13. Everything below is committed. `master` and the working
-branch `claude/practical-hamilton-a9bn2h` point at the same commit (`940bc98`
-before this file). The working tree is clean, and all 49 tests pass.
+State as of 2026-12-13. Everything below is committed, and all 49 tests pass.
+`master` and the working branch `claude/practical-hamilton-a9bn2h` are kept at
+the same commit.
+
+**Update (2026-12-13, documentation pass).**
+* The top-level page is now `README.md`. It is an illustrated write-up of the
+  workflow, with figures taken from the notebooks and stored in `Docs/images/`.
+* The original CSIRO README is restored, byte-identical, as
+  `README_ORIGINAL.txt`.
+* This file moved to `python/docs/`.
+* A top-level `.gitignore` was added.
+* `pyproject.toml` now uses an SPDX licence string, which clears a setuptools
+  deprecation warning.
+
+If you re-run a notebook and its figures change, refresh the PNGs in
+`Docs/images/`. Each PNG is the image output of one notebook cell, counted
+from zero:
+
+| Image | Notebook, cell |
+|---|---|
+| `wedge_truth.png` | `synthetic_wedge`, cell 10 |
+| `wedge_qc.png` | `synthetic_wedge`, cell 18 |
+| `wedge_thickness_pinchout.png` | `synthetic_wedge`, cell 21 |
+| `wedge_fluid_probabilities.png` | `synthetic_wedge`, cell 23 |
+| `contacts_truth.png` | `fluid_contacts`, cell 10 |
+| `contacts_recovered.png` | `fluid_contacts`, cell 21 |
+| `brine_near_vs_partial.png` | `brine_sand_avo`, cell 10 |
+| `partial_stacks_crossplot.png` | `partial_stacks`, cell 15 |
+| `lateral_prior_sections.png` | `lateral_continuity`, cell 7 |
+
+The work has also been run on Windows, with Python 3.14 in a virtual
+environment, and all tests passed. Commits made from that machine use the same
+`Claude <noreply@anthropic.com>` identity as earlier commits.
 
 ## 1. What the project is
 
@@ -11,7 +41,7 @@ Gunning's Java code). The `python/` folder is an AI-assisted rewrite in Python
 of the **seismic inverter** only. That is Delivery's Bayesian, trace-by-trace
 inversion of stacked seismic into a layered model, with posterior samples of
 layer times, net-to-gross (NG), rock properties and fluids. The top-level
-`README` says it is a fork with an AI-assisted Python rewrite.
+`README.md` describes the fork and the workflow.
 
 The method reference is `Docs/DeliveryPaper.pdf`. Its appendix numbers are
 cited throughout the code. Convert it with
