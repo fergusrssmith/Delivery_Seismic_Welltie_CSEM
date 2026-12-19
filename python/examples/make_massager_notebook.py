@@ -54,10 +54,13 @@ md("""
 ## Part A: a synthetic sand body
 
 A sand lobe 3 km by 2 km. Its thickness pinches out to zero at the edges and
-its net-to-gross rises to the east. The "inversion" is mimicked: 300 posterior
-samples at traces 100 m apart, with an uncertainty of ±5 m in thickness and
-±0.1 in NG, truncated at zero, and **independent from trace to trace**, as
-Delivery's are. Two wells measure the truth.
+its net-to-gross rises to the east. The "inversion" is mimicked at traces
+100 m apart. At each trace the posterior has an uncertainty of ±5 m in
+thickness and ±0.1 in NG. Like a real, well-calibrated posterior, it is
+**centred on a noisy estimate**: the centre misses the truth by about one
+posterior sd, independently from trace to trace, as Delivery's traces are
+independent. Samples are truncated at zero thickness. Two wells measure the
+truth.
 """)
 
 code("""
@@ -76,8 +79,10 @@ xi, yi = np.meshgrid(np.arange(50, 3000, 100.0), np.arange(50, 2000, 100.0))
 xi, yi = xi.ravel(), yi.ravel()
 th_t, ng_t = truth_maps(xi, yi)
 n_s = 300
-th_s = np.maximum(0, th_t[:, None] + 5 * rng.standard_normal((len(xi), n_s)))
-ng_s = np.clip(ng_t[:, None] + 0.1 * rng.standard_normal((len(xi), n_s)), 0, 1)
+th_c = th_t + 5 * rng.standard_normal(len(xi))          # posterior centres: truth + an error of ~1 sd
+ng_c = ng_t + 0.1 * rng.standard_normal(len(xi))
+th_s = np.maximum(0, th_c[:, None] + 5 * rng.standard_normal((len(xi), n_s)))
+ng_s = np.clip(ng_c[:, None] + 0.1 * rng.standard_normal((len(xi), n_s)), 0, 1)
 ns_s = ng_s * th_s
 samples = np.stack([th_s, ns_s, ng_s], -1)          # (traces, samples, properties)
 names = ["thickness", "net_sand", "NG"]
@@ -94,8 +99,9 @@ md("""
 Near the edge of the lobe, many samples are truncated at zero thickness. The
 posterior is then a spike at zero plus a tail, and its **mean** is a thin
 layer that is never actually likely. The paper uses the **median** for the
-most-likely model. The map below compares the two along an east-west line
-through the lobe.
+most-likely model. The plot compares the two along an east-west line through
+the lobe. Both scatter about the truth by about ±5 m, because each trace's
+posterior is centred on a noisy estimate.
 """)
 
 code("""
@@ -113,9 +119,9 @@ plt.show()
 """)
 
 md("""
-Where the true thickness is zero, the mean reports 1-2 m of sand. The median
-correctly reports zero. Summed over a map, that difference is a real volume
-of sand that does not exist.
+Where the true thickness is zero, the mean always reports a few metres of
+sand. The median is zero wherever more than half the samples are truncated.
+Summed over a map, that difference is a volume of sand that does not exist.
 
 ### Steps 2-4: smoothing, well conditioning, truncation
 
@@ -157,11 +163,15 @@ pd.Series({"nearest-trace median": err(nearest[..., 0]), "smoothed trend": err(m
 """)
 
 md("""
-Smoothing removes most of the trace-to-trace noise, and conditioning pins the
-map to the wells. The kriging sd is 0 at the wells and returns to 1 at about
-the interpolation range. The model's thickness sd (bottom right) is the
-inversion's own uncertainty, smoothed, times the kriging sd: small at the
-wells, the inversion's ±5 m elsewhere.
+Smoothing removes most of the trace-to-trace noise (the table: the RMS
+error falls by more than half), and conditioning pins the map to the wells.
+The kriging sd is 0 at the wells and returns to 1 at about the interpolation
+range. The model's thickness sd (bottom right) is the inversion's own
+uncertainty, smoothed, times the kriging sd: small at the wells, about ±5 m
+in the lobe, and 2-3 m outside it, where many samples are truncated at
+zero. That is conservative. The smoothed trend is more
+accurate than any one trace, but the massager keeps the trace-level
+uncertainty around it, as the paper does.
 
 ### Step 5: realisations
 
@@ -231,10 +241,21 @@ pd.DataFrame({k: np.percentile(v, [10, 50, 90]) / 1e6 for k, v in vol.items()},
 """)
 
 md("""
-The naive P10-P90 range is several times narrower than the massaged one. That
-is the paper's central point: without lateral correlation, trace-based
-posteriors badly understate volumetric uncertainty. The wells tighten the
-massaged range again, honestly this time, because they add information.
+The naive P10-P90 range is about five times narrower than the massaged one.
+That is the paper's central point: without lateral correlation, trace-based
+posteriors badly understate volumetric uncertainty. Here the naive range
+misses the truth by a wide margin.
+
+All three estimates are **biased high**, the massaged ones by about 20-35%.
+This is the thin-layer problem the paper discusses (its Appendix 5). Where
+the lobe pinches out, a realisation adds a symmetric residual to a trend near
+zero, and truncation then keeps only the positive half, which leaves thin
+sand where there is none. Over the large area outside the lobe that adds up.
+It is small only where the inversion is confident that a layer is absent
+(posteriors piled up at zero). These synthetic posteriors, with ±5 m
+everywhere, are deliberately not. The conditioned range misses the truth
+too. With just two wells, one of them (W1) pulls the trend up over a wide
+area, which shows how much a volume can depend on a few wells.
 
 ## Part B: Norton
 
@@ -382,7 +403,7 @@ cell = dxl * dil
 vols = {"massaged, inversion only": np.nansum(Rn0[..., 2], axis=(1, 2)) * cell,
         "massaged, conditioned to wells": np.nansum(Rn[..., 2], axis=(1, 2)) * cell}
 naive = []
-area = (10 * dxl) * (10 * dil)
+area = len(gx_n) * len(gy_n) * cell / len(results)     # each coarse trace stands for an equal share of the survey
 for _ in range(1000):
     pick = samples_n[np.arange(len(results)), rng.integers(0, samples_n.shape[1], len(results)), 2]
     naive.append(pick.sum() * area)
@@ -404,7 +425,12 @@ md("""
   chosen lateral continuity, and the wells.
 * The median, not the mean, is the most-likely value of truncated quantities.
 * **Volumes need lateral correlation.** Naive resampling of independent trace
-  posteriors understates the P10-P90 range of a volume many times over.
+  posteriors understates the P10-P90 range of a volume several times over:
+  about 5 times in the synthetic example, and 3-3.5 times for Norton's oil
+  volume.
+* **Watch the thin-layer bias.** Truncating realisations at zero thickness
+  adds sand where layers pinch out, so massaged volumes can be biased high
+  (20-35% in the synthetic example). Check it before quoting a P50.
 * On Norton, the volumes are only as good as the fluid answer behind them, and
   the NORTON_2 misreading (oil predicted, wet sand found) is not something
   well conditioning can fix away from the well. The thickness and net-sand

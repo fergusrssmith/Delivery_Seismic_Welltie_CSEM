@@ -19,7 +19,18 @@
   * the checkshots, markers and horizons agree to about 4 ms;
   * NORTON_3 has 53 m of oil sand in Jubilee-Upper_Atlas, NORTON_2 25 m of
     wet sand with no Vs log;
-  * the inversion misreads NORTON_2 as oil (see that notebook's Step 8).
+  * NORTON_2 has no Vs over the Jubilee sand and no density over 2085-2153 m;
+    `norton_data.load_well` fills them from facies regressions. Without that,
+    the reservoir sand silently dropped out of the NORTON_2 tie.
+  * Inversion wavelets come from a 1.80-2.20 s target window. The wider
+    1.5-2.25 s window underpredicted the reservoir event by 1.1-2.2 times.
+  * Results: NORTON_3 oil found (P(oil) 1.0). NORTON_2 wet sand read as oil
+    (P(oil) 0.77, or 0.73 with a wider sand prior). The far stack at NORTON_2
+    is brighter than the brine-sand model makes it; a Vs log there would
+    settle it.
+  * Massager Norton volume (oil-filled pore volume): P10/P50/P90 of 17.1 /
+    19.6 / 22.0 million m3 conditioned to the wells; naive resampling gives
+    17.2 / 18.1 / 19.0.
 * Method notes and the Java comparison: `docs/WAVELET_EXTRACTION.md`.
 
 State as of 2026-12-13. Everything below is committed, and all 49 tests pass.

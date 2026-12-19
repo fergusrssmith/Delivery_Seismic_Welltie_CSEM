@@ -41,8 +41,9 @@ def plot_qc(times, seismic, Z_true, Z_est, synthetic, *, x=None, Z_sample=None,
     t_ms = 1000 * times
     half = 0.5 * (t_ms[1] - t_ms[0]) if len(t_ms) > 1 else 0.5
     extent = [x[0] - 0.5, x[-1] + 0.5, t_ms[-1] + half, t_ms[0] - half]  # pixels centred on samples
-    zlo, zhi = np.percentile(np.concatenate([Z_true.ravel(), Z_est.ravel()]), [1, 99])
-    clip = seismic_clip or np.percentile(np.abs(seismic), 99)
+    # nan-aware, so a reference impedance can be masked (NaN) where it has no data
+    zlo, zhi = np.nanpercentile(np.concatenate([Z_true.ravel(), Z_est.ravel()]), [1, 99])
+    clip = seismic_clip or np.nanpercentile(np.abs(seismic), 99)
     residual = seismic - synthetic
     panels = [
         ("1. Input (true) impedance", Z_true, "viridis", (zlo, zhi)),

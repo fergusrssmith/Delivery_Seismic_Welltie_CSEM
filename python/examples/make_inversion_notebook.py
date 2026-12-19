@@ -130,8 +130,9 @@ md("""
 * At **NORTON_3** the Jubilee interval is 53 m (35 ms) of almost pure **oil
   sand** (Sw ≈ 0.31, AI ≈ 6.8 × 10^6).
 * At **NORTON_2** it is 25 m (16 ms) of **wet sand** (90%) with some shale.
-  This sand is soft (AI ≈ 7.0 × 10^6), almost as soft as the oil sand. Its
-  **shear log is missing** over this interval.
+  This sand is soft (AI ≈ 7.1 × 10^6), almost as soft as the oil sand. Its
+  **shear log is missing** over this interval, so its Vs below is from a
+  regression (see `wavelet_extraction.ipynb`, log conditioning).
 * Above (Manx) and below (Atlas) the wells are shale.
 
 So the inversion has to tell a soft *wet* sand at NORTON_2 from a soft *oil*
@@ -217,10 +218,12 @@ vp/vs (about 1.83), because its frame is stiff, and only its AI rises. Shale
 sits at higher AI and vp/vs about 1.95. The shallow wet sands (blue) are a
 different rock: soft and with high vp/vs.
 
-**The catch for NORTON_2.** Its Jubilee wet sand has no shear log. With
-AI ≈ 7.0 × 10^6 it is softer than the reservoir brine-sand trend allows at
-2200 m (AI ≈ 7.5 × 10^6). If its vp/vs is high, like the shallow wet sands,
-the far stacks can tell it from oil. If not, only the prior decides.
+**The catch for NORTON_2.** The refitted brine-sand trend gives AI ≈ 7.25 ×
+10^6 at 2200 m, close to the logged 7.1, so the trend can represent this sand's
+impedance. What we cannot check is its **vp/vs**, because there is no shear log
+there. The regression gives about 1.88. The far stacks are what separate oil
+from brine here: if the real sand is stiffer in shear (lower vp/vs), its
+far-stack response looks more like oil.
 
 ## Step 4: the model
 
@@ -286,16 +289,45 @@ sec = {k: posterior_sections(results, times, stack=k) for k in range(3)}
 ai = nd.load_volume("AI.sgy")
 ref = ai.data[line["il_idx"], line["xl_idx"]]
 ref_ai = np.stack([np.interp(times, ai.times, r) for r in ref]) * 1000     # (m/s)(g/cc) -> kg/m2s
+ref_ai[ref_ai <= 0] = np.nan          # the reference volume is zero (no data) below its own base horizon
 fig, stats = plot_qc(times, line["data"]["near"], ref_ai, sec[0]["Zp_mean"], sec[0]["synthetic_mean"], x=x,
                      title="Norton line, near stack", Z_label="P impedance")
+for ax in fig.axes:
+    if ax.get_title().startswith("1."):
+        ax.set_title("1. Reference AI inversion (for comparison; blank = no data)", fontsize=10)
 plt.show()
 synth = {s: sec[k]["synthetic_mean"] for k, s in enumerate(STACKS)}
 fig, rms = plot_stack_qc(times, line["data"], synth, x=x, title="Fit to each stack")
 plt.show()
-pd.DataFrame({"residual rms": rms, "noise rms used": summary["noise"]}).round(0)
+# residual inside the reservoir interval (Jubilee - 20 ms to Upper_Atlas + 20 ms) against the whole window
+T = times[None, :]
+inres = (T > line["picks"]["Jubilee"][:, None] - 0.02) & (T < line["picks"]["Atlas"][:, None] + 0.02)
+pd.DataFrame({"residual rms, whole window": rms,
+              "residual rms, reservoir interval": {s: np.sqrt(np.mean((line["data"][s] - synth[s])[inres] ** 2))
+                                                   for s in STACKS},
+              "seismic rms, reservoir interval": {s: np.sqrt(np.mean(line["data"][s][inres] ** 2)) for s in STACKS},
+              "noise rms used": summary["noise"]}).round(0)
 """)
 
 md("""
+**Reading the QC.**
+
+* The synthetic (panel 4) contains only the reflections the four-layer model
+  can make: the top of the Manx unit, the Jubilee sand, and the top of the
+  Atlas shale. The thick Manx and Atlas shales have internal reflections of
+  their own, which the model cannot produce, so they appear in the residual.
+  That is why the residual over the whole window is larger than the noise
+  estimated at the tie.
+* Inside the reservoir interval the residual is about half the seismic
+  amplitude (the table). The model explains roughly 75-80% of the energy
+  there, but the residual is still well above the tie noise. Where Jubilee is
+  thick, a single layer cannot reproduce its internal reflections (see the
+  thickness plot in Step 7).
+* The posterior-mean impedance (panel 3) is blocky by design. The Jubilee
+  sand is the low-impedance band. The vertical striping is the trace-by-trace
+  inversion: neighbouring traces are inverted independently.
+  `delivery_massager.ipynb` shows how to add lateral continuity afterwards.
+
 ## Step 7: the answers along the line
 
 For the Jubilee reservoir layer:
@@ -359,18 +391,28 @@ at_wells(results, A)
 md("""
 **Reading the answers.**
 
-* At **NORTON_3** the inversion finds the oil sand: P(oil) ≈ 1, NG close to
-  1, and a thickness close to the 35 ms between the markers.
-* At **NORTON_2** it also says **oil**, and that is **wrong**: the well has
-  wet sand. The fit to the seismic there is good (see the residuals), so the
-  data are explained, but by the wrong fluid. The cause is the one flagged in
-  Step 3. With the sand trend built from NORTON_3's stiff reservoir sand, a
-  brine sand cannot be as soft as the NORTON_2 sand, so the soft response can
-  only be explained by oil.
+* At **NORTON_3** the inversion finds the oil sand: P(oil) ≈ 1.0, NG 0.95
+  (0.98 in the well), and a thickness of 31 ms against 35 ms between the
+  markers. Its layer AI (5.7 × 10^6, table in Step 8) is softer than the
+  logged oil sand (6.8). The reservoir event there is still about 20% stronger
+  than the log synthetic (`wavelet_extraction.ipynb`, section 3c), and the
+  inversion makes up for that with a softer sand.
+* At **NORTON_2** it leans towards **oil**, P(oil) ≈ 0.77, and that is
+  **wrong**: the well found wet sand. NG (0.83 against 0.90) and thickness
+  (13 ms against 16 ms) are close. Note that the misreading is a lean, not a
+  certainty: P(brine) is about 0.23 there, against 0.003 at NORTON_3.
+* Along the line, P(oil) is high almost everywhere the sand is present. So by
+  this model, the NORTON_2-like response (soft sand, bright on the far stack)
+  is "oil-like" everywhere.
+* Between crosslines 2060 and 2160 the time thickness sometimes collapses to
+  5-10 ms, where the picks say 30-50 ms. There the Jubilee interval is
+  thickest and shows internal reflections. A single reservoir layer cannot
+  represent them, so neighbouring traces choose different compromises (a thin
+  layer, or NG near 0). Splitting Jubilee into two layers would be the fix.
 
-Before believing any P(oil) map from this setup, test that explanation. If we
-widen the sand trend's uncertainty, so a brine sand is allowed to be as soft
-as the NORTON_2 sand, does the answer at NORTON_2 change?
+Before believing a P(oil) map from this setup, test the explanation from
+Step 3. If we widen the sand trend's uncertainty, does the answer at NORTON_2
+change?
 
 ## Step 8: how much of the answer is prior? A sensitivity run
 
@@ -423,16 +465,22 @@ md("""
   noise level the tie predicted.
 * The oil sand at NORTON_3 is found with confidence and with the right
   thickness.
-* The wet sand at NORTON_2 is **misread as oil** with the sand trend as
-  fitted. The sensitivity run shows how far that answer moves when the sand
-  prior is widened: read P(oil) along the line in that light. In this setup,
-  fluid discrimination between soft sands rests heavily on the rock-physics
-  prior.
+* The wet sand at NORTON_2 is **misread as oil** (P(oil) ≈ 0.77). Widening
+  the sand prior barely moves that (≈ 0.73), so the cause is not how wide the
+  sand trend is. It is what the far stacks see: at NORTON_2 they brighten
+  about as much as at the oil-filled NORTON_3, more than our brine-sand model
+  (vp/vs ≈ 1.88 from a regression) can make. Read the high P(oil) along the
+  line in that light: it says "oil-like AVO", and at the one wet well we can
+  check, that was not oil.
 * What would help, in order: a **shear log over the NORTON_2 Jubilee sand**,
-  which tells whether its vp/vs is brine-like and so whether the far stacks can
-  separate it from oil; **a second sand facies** in the prior (a softer, higher
-  vp/vs sand, as `hard_rock`/mixture options allow); and **more wells** to fit
-  the trends.
+  to show whether this wet sand really has a low vp/vs (then the far-stack
+  brightening is lithology, not fluid, and the brine-sand trend should
+  change); **two reservoir layers** in Jubilee, for the thick, internally
+  layered part of the line; and **more wells**.
+* Two earlier problems in this workflow, now fixed, are worth remembering:
+  NORTON_2's missing shear log had removed its reservoir sand from the well
+  tie, and a wavelet extracted over a wide window underpredicted the reservoir
+  event. Both pushed the inversion towards "oil everywhere".
 
 `delivery_massager.ipynb` takes the inversion further: from trace-by-trace
 posteriors to maps and realisations that honour the wells.
