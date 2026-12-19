@@ -1,4 +1,4 @@
-"""Command line: ``pydelivery invert | summary | import-java | convert``."""
+"""Command line: ``pydelivery invert | summary | import-java | convert | extract-wavelet``."""
 from __future__ import annotations
 
 import argparse
@@ -82,6 +82,30 @@ def _convert(a: argparse.Namespace) -> int:
     return 0
 
 
+def _extract(a: argparse.Namespace) -> int:
+    """Bayesian wavelet extraction from a Java WaveletExtraction.xml project."""
+    from .welltie import extract_wavelet, load_java_extraction
+    kw = {"spans": a.spans, "no_reflections_outside_logs": not a.reflections_outside_logs}
+    if a.peak_arrival:
+        kw["peak_arrival"] = (a.peak_arrival[0] * 1e-3, a.peak_arrival[1] * 1e-3)
+    if a.sync_stacks:
+        kw["sync_stacks"] = True
+    if a.vint:
+        kw["vint_sd_fraction"] = a.vint
+    wells, settings = load_java_extraction(a.xml, fake_vs=a.fake_vs, **kw)
+    res = extract_wavelet(wells, settings, verbose=a.verbose)
+    print(res.summary())
+    r = res.most_likely
+    print("\nMost likely span: parameter, MAP, posterior sd")
+    for row in r.table():
+        print(f"  {row['property']:45s} {row['MAP']:14.6g} {row['posterior_sd']:12.4g}")
+    for k, st in enumerate(wells[0].stacks):
+        out = a.o if len(wells[0].stacks) == 1 else a.o.replace(".", f".{st.name}.", 1)
+        write_traces(out, res.to_traceset(stack=k))
+        print(f"wrote most likely wavelet for stack {st.name} to {out}")
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="pydelivery", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -123,6 +147,22 @@ def main(argv=None) -> int:
     v.add_argument("input")
     v.add_argument("output")
     v.set_defaults(func=_convert)
+
+    w = sub.add_parser("extract-wavelet", help="Bayesian well tie / wavelet extraction (Java XML project)")
+    w.add_argument("xml", help="WaveletExtraction.xml")
+    w.add_argument("-o", default="wavelet.h5", help="output wavelet file (.h5/.npz/.sgy/.su)")
+    w.add_argument("--spans", choices=("centred", "longest", "all"), default="centred",
+                   help="candidate wavelet spans (Java -c / -l / default)")
+    w.add_argument("--constrain-peak-arrival", dest="peak_arrival", nargs=2, type=float,
+                   metavar=("T_MS", "SD_MS"), help="wavelet peak at T_MS +- SD_MS")
+    w.add_argument("--fake-Vs", dest="fake_vs", action="store_true", help="Vs = Vp / 1.7")
+    w.add_argument("--reflections-outside-logs", action="store_true",
+                   help="do not assume zero reflectivity outside the logs (Java default without -NLR)")
+    w.add_argument("--synch-stacks", dest="sync_stacks", action="store_true",
+                   help="one registration shift per well for all stacks")
+    w.add_argument("--vint", type=float, help="interval-velocity tolerance (fraction, e.g. 0.05)")
+    w.add_argument("-v", "--verbose", action="store_true")
+    w.set_defaults(func=_extract)
 
     a = p.parse_args(argv)
     return a.func(a)

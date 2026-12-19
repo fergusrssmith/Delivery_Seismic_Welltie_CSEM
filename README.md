@@ -19,8 +19,10 @@ unchanged from the CSIRO original. Its README is kept as
 [`README_ORIGINAL.txt`](README_ORIGINAL.txt).
 
 All figures on this page come from the example notebooks in
-[`python/examples/`](python/examples/). Every one of them is a synthetic test
-with known truth.
+[`python/examples/`](python/examples/). The examples below are synthetic tests
+with known truth. Three further notebooks (see [Notebooks](#notebooks)) work
+on real data: a Bayesian wavelet extraction, a three-stack inversion, and the
+massager.
 
 ---
 
@@ -300,9 +302,16 @@ notes.
 | [`partial_stacks`](python/examples/partial_stacks.ipynb) | Gas wedge from three angle stacks against the near stack alone; AI–SI and K-means | ~12 min |
 | [`brine_sand_avo`](python/examples/brine_sand_avo.ipynb) | Brine wedge (AI same as shale): where partial stacks change the answer | ~15 min |
 | [`lateral_continuity`](python/examples/lateral_continuity.ipynb) | Experimental lateral prior between traces | ~13 min |
+| [`wavelet_extraction`](python/examples/wavelet_extraction.ipynb) | Bayesian well tie and wavelet extraction (`pydelivery.welltie`): Java test problems, comparison with Java, then three partial stacks at two real wells | ~3 min |
+| [`norton_inversion`](python/examples/norton_inversion.ipynb) | Real-data inversion of near, mid and far stacks through two wells; rock physics from logs; a sensitivity run on the sand prior | ~20 min (2 cores) |
+| [`delivery_massager`](python/examples/delivery_massager.ipynb) | DeliveryMassager (`pydelivery.massager`): trace posteriors to maps, well-conditioned realisations and volumes | ~20 min (2 cores) |
 
 All notebooks are committed with their outputs, so they can be read on
-GitHub without running anything.
+GitHub without running anything. The three real-data notebooks need the
+Norton training data, which is not in the repository (see
+[`python/README.md`](python/README.md)). Method notes for the wavelet extractor
+and the massager are in
+[`python/docs/WAVELET_EXTRACTION.md`](python/docs/WAVELET_EXTRACTION.md).
 
 ---
 
@@ -325,9 +334,13 @@ GitHub without running anything.
   PS (converted-wave) data. This includes fluid contacts, vertical model
   stacking, isopach constraints, hard-rock mixtures and multiple PP stacks
   defined by angle or offset.
+* **Ported (core):** the Bayesian wavelet extractor (`pydelivery.welltie`:
+  multi-span evidence, checkshot stretch, registration shifts, noise,
+  interval-velocity and peak-arrival terms, per-stack wavelets) and
+  DeliveryMassager (`pydelivery.massager`: smoothing, well conditioning,
+  p-field realisations on regular grids). Their limitations are in
+  `python/docs/WAVELET_EXTRACTION.md`.
 * **Not yet ported:**
-  * the wavelet extractor;
-  * DeliveryMassager;
   * Delivery4D;
   * the CSEM inverter.
 

@@ -1,5 +1,27 @@
 # Handover: pydelivery (Python port of CSIRO Delivery)
 
+**Update (2026-12-19, branch `claude/welltie-norton`; not merged to master).**
+* New `pydelivery.welltie`: Bayesian wavelet extraction, a port of the core of
+  the Java WaveletExtractor. Additions over Java: per-stack wavelets with one
+  registration shift per well, and continuation across spans. CLI:
+  `pydelivery extract-wavelet`. Tests: `tests/test_welltie.py`.
+* New `pydelivery.massager`: a port of the DeliveryMassager core (trend
+  smoothing, well conditioning by simple kriging, truncation, FFT p-field
+  realisations). Tests: `tests/test_massager.py`.
+* New real-data notebooks on the user's Norton data: `wavelet_extraction`,
+  `norton_inversion` and `delivery_massager`. They are built by
+  `make_*_notebook.py`; edit the generator, then re-run it and re-execute.
+  `norton_data.py` holds the data loaders (env vars `NORTON_DIR`,
+  `NORTON_WELLS`), and `norton_project.py` the layer model, rock-physics fits
+  and project builder.
+* Norton facts:
+  * only NORTON_2 and NORTON_3 are inside the cube;
+  * the checkshots, markers and horizons agree to about 4 ms;
+  * NORTON_3 has 53 m of oil sand in Jubilee-Upper_Atlas, NORTON_2 25 m of
+    wet sand with no Vs log;
+  * the inversion misreads NORTON_2 as oil (see that notebook's Step 8).
+* Method notes and the Java comparison: `docs/WAVELET_EXTRACTION.md`.
+
 State as of 2026-12-13. Everything below is committed, and all 49 tests pass.
 `master` and the working branch `claude/practical-hamilton-a9bn2h` are kept at
 the same commit.
@@ -215,9 +237,8 @@ smoothing prior. This was explained to the user in the last exchange.
 
 - PS stacks are not supported, by request. Depth self-consistency is not
   implemented (it is also off in the Java build).
-- The wavelet extractor (`Docs/WaveletExtraction.pdf`) has **not** been ported. The
-  user named it at the start ("seismic inverter and wavelet extraction"), then
-  said it could wait for later.
+- The wavelet extractor is now ported (`pydelivery.welltie`, 2026-12-19); its own
+  limitations are listed in `docs/WAVELET_EXTRACTION.md`.
 - No GPU path. The NumPy code is batched, so JAX or CuPy are possible later.
 - `lateral.py` is experimental. It is 1-D (along a line) and couples rock
   properties only.

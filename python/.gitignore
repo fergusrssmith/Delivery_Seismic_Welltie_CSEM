@@ -8,3 +8,9 @@ examples/contacts_data/
 examples/lateral_data/
 examples/partial_stacks_data/
 examples/brine_sand_data/
+
+# real-data notebook outputs (large, and derived from data that is not committed)
+examples/norton_wavelets/
+examples/norton_inversion_wide_sand/
+examples/norton_inversion_data/
+examples/norton_grid_data/

@@ -106,6 +106,7 @@ class NortonWell:
     kb: float
     logs: WellLogs
     las: object
+    filled: dict | None = None     # curve -> boolean mask (LAS depth axis) of samples filled by regression
 
     def curve(self, *names) -> np.ndarray:
         """First curve of the given names, on the LAS depth axis (TVDss)."""
@@ -115,17 +116,41 @@ class NortonWell:
         raise KeyError(names)
 
 
-def load_well(name: str) -> NortonWell:
+# Log-conditioning regressions used to fill short gaps in Vs and density (fitted to the
+# NORTON_2 and NORTON_3 logs below 1500 m, by facies; see norton_inversion.ipynb):
+# Vs = a + b Vp for shale (facies 4) and for sand (facies 1 and 2), density = c Vp^d for shale.
+FILL_VS = {"shale": (-502.7, 0.6631), "sand": (-1117.4, 0.8886)}
+FILL_RHO_SHALE = (115.9, 0.3773)   # kg/m3 from m/s
+
+
+def load_well(name: str, fill_gaps: bool = True) -> NortonWell:
+    """Load a Norton well. With ``fill_gaps`` (the default), samples with a valid Vp but no Vs or
+    no density get those from facies regressions, so that a gap in one curve does not delete the
+    other curves there. NORTON_2 needs this: it has no Vs over the whole Jubilee sand and no
+    density over 2085-2153 m TVDss. The filled samples are recorded in ``well.filled``."""
     las = read_las(NORTON_WELLS / f"{name}.las")
     z = las["DEPT"]                                   # TVDss
-    vp = las.curves.get("VP_V", las.curves.get("Vp_conditioned"))
-    vs = las.curves.get("VS_V", las.curves.get("VS_raw"))
-    rho = las.curves.get("RHO_V", las.curves.get("Rho_conditioned"))
+    vp = las.curves.get("VP_V", las.curves.get("Vp_conditioned")).copy()
+    vs = las.curves.get("VS_V", las.curves.get("VS_raw")).copy()
+    rho = las.curves.get("RHO_V", las.curves.get("Rho_conditioned")).copy()
+    filled = {"vs": np.zeros(len(z), bool), "rho": np.zeros(len(z), bool)}
+    if fill_gaps:
+        fac = las.curves.get("Facies_Facies_upd", np.full(len(z), np.nan))
+        sand = np.isin(fac, (1, 2))
+        need = np.isfinite(vp) & ~np.isfinite(vs)
+        a = np.where(sand, FILL_VS["sand"][0], FILL_VS["shale"][0])
+        b = np.where(sand, FILL_VS["sand"][1], FILL_VS["shale"][1])
+        vs[need] = a[need] + b[need] * vp[need]
+        filled["vs"] = need
+        need = np.isfinite(vp) & ~np.isfinite(rho)
+        # shale relation in kg/m3; the LAS density is in g/cm3
+        rho[need] = FILL_RHO_SHALE[0] * vp[need] ** FILL_RHO_SHALE[1] / 1000.0
+        filled["rho"] = need
     logs = WellLogs(z, vp, vs, rho, z)
     x = float(las.well.get("XWELL", "nan").split()[0])
     y = float(las.well.get("YWELL", "nan").split()[0])
     kb = float(las.well.get("EDF", "0").split()[0])
-    return NortonWell(name, x, y, kb, logs, las)
+    return NortonWell(name, x, y, kb, logs, las, filled)
 
 
 def sonic_time_depth(logs: WellLogs, t_top: float, spacing: float = 0.05):
@@ -144,3 +169,39 @@ def guess_log_top_time(well: NortonWell, seabed_t: float, v_sediment_top: float 
     z0, v0 = well.logs.z[0], well.logs.vp[0]
     v_avg = 0.5 * (v_sediment_top + v0)
     return seabed_t + 2 * (z0 - z_sb) / v_avg
+
+
+def _rokdoc_table(path, n_header: int) -> list[list[str]]:
+    rows = []
+    for ln in Path(path).read_text().splitlines()[n_header:]:
+        parts = ln.split()
+        if len(parts) >= 3 and parts[0].upper().startswith("NORTON"):
+            rows.append(parts)
+    return rows
+
+
+def _num(s: str) -> float:
+    return float(s.replace(",", ""))
+
+
+@lru_cache(maxsize=None)
+def load_checkshots() -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """RokDoc checkshot export: well -> (TVDss in m, TWT in s), sorted by depth."""
+    out: dict[str, list] = {}
+    for p in _rokdoc_table(NORTON_DIR / "Checkshots.txt", 5):
+        out.setdefault(p[0], []).append((_num(p[2]), _num(p[3]) * 1e-3))
+    res = {}
+    for w, v in out.items():
+        a = np.array(sorted(v))
+        res[w] = (a[:, 0], a[:, 1])
+    return res
+
+
+@lru_cache(maxsize=None)
+def load_markers() -> dict[str, dict[str, dict[str, float]]]:
+    """RokDoc marker export: well -> marker -> dict(md, tvdkb, tvdss, twt [s]), in depth order."""
+    out: dict[str, dict] = {}
+    for p in _rokdoc_table(NORTON_DIR / "Markers.txt", 5):
+        out.setdefault(p[0], {})[p[1]] = dict(md=_num(p[2]), tvdkb=_num(p[3]), tvdss=_num(p[4]),
+                                              twt=_num(p[5]) * 1e-3)
+    return {w: dict(sorted(m.items(), key=lambda kv: kv[1]["tvdss"])) for w, m in out.items()}

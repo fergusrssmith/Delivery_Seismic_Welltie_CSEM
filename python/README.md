@@ -63,8 +63,8 @@ implemented; it is also switched off in the Java build.
 ```bash
 cd python
 pip install -e ".[test]"             # core: numpy and h5py, plus pytest
-pip install -e ".[test,notebook]"    # also matplotlib, pandas and jupyter for the notebooks
-pytest                               # 49 tests, about a minute
+pip install -e ".[test,notebook]"    # also matplotlib, pandas, jupyter and nbformat for the notebooks
+pytest                               # 62 tests, about a minute
 ```
 
 The notebooks write their data to `examples/*_data/` folders, which are not
@@ -106,6 +106,44 @@ rock-physics prior, which is what makes an AI-SI cross-plot meaningful.
 brine, which has the same P impedance as shale: from the near stack alone the
 sand's thickness and extent are poorly determined, while the partial stacks
 map it nearly to its tip (thickness error 6.4 ms → 2.0 ms).
+
+### Real data, wavelets and the massager
+
+Three notebooks work on real data. They need the Norton training data set
+(not committed): point the environment variables `NORTON_DIR` (seismic,
+horizons, reference inversion, checkshots, markers) and `NORTON_WELLS` (LAS
+files) at it.
+
+* `examples/wavelet_extraction.ipynb`: **Bayesian wavelet extraction**
+  (`pydelivery.welltie`, a port of the Java WaveletExtractor). It covers the
+  Java test problems `SimpleSingleReflection` (known truth) and Bonnie
+  (compared with the Java outputs), then a three-stack tie at NORTON_2 and
+  NORTON_3 that writes the wavelets and noise levels for the inversion.
+* `examples/norton_inversion.ipynb`: **a real-data Delivery inversion** of
+  the near, mid and far stacks along a line through both wells, with rock
+  physics fitted to the logs (fluid replacement for the reservoir sand). It
+  finds the NORTON_3 oil sand, misreads the NORTON_2 wet sand as oil, and
+  shows with a sensitivity run how much of that answer comes from the sand
+  prior.
+* `examples/delivery_massager.ipynb`: **DeliveryMassager**
+  (`pydelivery.massager`). Trace posteriors become maps, uncertainty maps,
+  well-conditioned p-field realisations and volumes. It goes step by step on
+  a synthetic lobe, then on a coarse-grid Norton inversion.
+
+Method notes and the comparison with Java are in
+[`docs/WAVELET_EXTRACTION.md`](docs/WAVELET_EXTRACTION.md).
+
+```python
+from pydelivery.welltie import load_java_extraction, extract_wavelet
+wells, settings = load_java_extraction("WaveletExtraction.xml", peak_arrival=(0.0, 0.001))
+res = extract_wavelet(wells, settings)
+print(res.summary())                 # every span: evidence, P(span), noise
+w = res.to_traceset()                # most likely wavelet, ready for write_traces
+```
+
+```bash
+pydelivery extract-wavelet WaveletExtraction.xml --fake-Vs --constrain-peak-arrival 0 1 -o wavelet.h5
+```
 
 For your own QC, `pydelivery.qc.posterior_sections(results, times)` returns
 posterior-mean impedance and synthetic sections, and `pydelivery.qc.plot_qc`

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pydelivery"
-version = "0.2.0"
-description = "Python port of Delivery: Bayesian trace-based seismic inversion with discrete fluid states and pinch-outs"
+version = "0.3.0"
+description = "Python port of Delivery: Bayesian trace-based seismic inversion with discrete fluid states and pinch-outs, wavelet extraction and the massager"
 readme = "README.md"
 license = "GPL-2.0-or-later"
 requires-python = ">=3.10"
@@ -14,7 +14,7 @@ dependencies = ["numpy>=1.24", "h5py>=3.8"]
 [project.optional-dependencies]
 test = ["pytest"]
 plot = ["matplotlib"]
-notebook = ["matplotlib", "pandas", "jupyter"]
+notebook = ["matplotlib", "pandas", "jupyter", "nbformat"]
 
 [project.scripts]
 pydelivery = "pydelivery.cli:main"
