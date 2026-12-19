@@ -1,6 +1,6 @@
 # Handover: pydelivery (Python port of CSIRO Delivery)
 
-**Update (2026-12-19, branch `claude/welltie-norton`; not merged to master).**
+**Update (2026-12-19, branch `claude/welltie-norton`, fast-forwarded to master the same day).**
 * New `pydelivery.welltie`: Bayesian wavelet extraction, a port of the core of
   the Java WaveletExtractor. Additions over Java: per-stack wavelets with one
   registration shift per well, and continuation across spans. CLI:
