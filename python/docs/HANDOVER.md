@@ -62,6 +62,20 @@ from zero:
 | `brine_near_vs_partial.png` | `brine_sand_avo`, cell 10 |
 | `partial_stacks_crossplot.png` | `partial_stacks`, cell 15 |
 | `lateral_prior_sections.png` | `lateral_continuity`, cell 7 |
+| `welltie_single_reflection.png` | `wavelet_extraction`, cell 6 |
+| `welltie_norton_ties.png` | `wavelet_extraction`, cell 24 (second image) |
+| `welltie_norton_wavelets.png` | `wavelet_extraction`, cell 28 |
+| `norton_sections.png` | `norton_inversion`, cell 3 (second image) |
+| `norton_rock_physics.png` | `norton_inversion`, cell 7 |
+| `norton_qc.png` | `norton_inversion`, cell 13 (first image) |
+| `norton_line_answers.png` | `norton_inversion`, cell 15 |
+| `massager_steps.png` | `delivery_massager`, cell 7 |
+| `massager_volumes.png` | `delivery_massager`, cell 11 |
+| `massager_norton_maps.png` | `delivery_massager`, cell 16 |
+
+The new figures (from `welltie_single_reflection.png` down) are scaled to
+1600 px wide and saved with a 256-colour palette (Pillow,
+`quantize(256, MEDIANCUT, dither=NONE)`), which keeps each under about 450 kB.
 
 The work has also been run on Windows, with Python 3.14 in a virtual
 environment, and all tests passed. Commits made from that machine use the same

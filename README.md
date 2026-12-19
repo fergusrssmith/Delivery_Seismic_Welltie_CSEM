@@ -1,4 +1,4 @@
-# Delivery: Bayesian seismic inversion, with a Python port
+# Delivery: Bayesian seismic inversion, well ties and the massager, with a Python port
 
 This repository is a fork of CSIRO's
 [Delivery_Seismic_Welltie_CSEM](https://github.com/csiro/Delivery_Seismic_Welltie_CSEM),
@@ -11,18 +11,37 @@ The original suite is written in Java, C and Fortran. It contains:
 * **Delivery4D**, a time-lapse version;
 * a **1-D CSEM** inverter.
 
-This fork adds **`pydelivery`** in [`python/`](python/). It is an AI-assisted
-rewrite of the seismic inverter in pure Python, checked against the Java code
-on its own test problems. It needs no Java and no Seismic Unix, and it reads
-and writes HDF5, NumPy and SEG-Y files. The Java, C and Fortran code is
-unchanged from the CSIRO original. Its README is kept as
+This fork adds **`pydelivery`** in [`python/`](python/), an AI-assisted
+rewrite in pure Python of three parts of the suite:
+
+| Part | Original | Python | Example notebooks |
+|---|---|---|---|
+| Seismic inverter | `delivery` (Java) | [`pydelivery`](python/src/pydelivery/) | `synthetic_wedge`, `fluid_contacts`, `partial_stacks`, `brine_sand_avo`, `lateral_continuity`, `norton_inversion` |
+| Bayesian wavelet extractor (well tie) | `waveletExtractor` (Java) | [`pydelivery.welltie`](python/src/pydelivery/welltie/) | `wavelet_extraction` |
+| Post-processor to maps and volumes | `deliveryMassager` (C) | [`pydelivery.massager`](python/src/pydelivery/massager.py) | `delivery_massager` |
+
+Each part is checked against the original's own test problems where there are
+any. No Java or Seismic Unix is needed. Seismic is read and written as HDF5,
+NumPy or SEG-Y, and wells as LAS. The Java, C and Fortran code is unchanged
+from the CSIRO original. Its README is kept as
 [`README_ORIGINAL.txt`](README_ORIGINAL.txt).
 
-All figures on this page come from the example notebooks in
-[`python/examples/`](python/examples/). The examples below are synthetic tests
-with known truth. Three further notebooks (see [Notebooks](#notebooks)) work
-on real data: a Bayesian wavelet extraction, a three-stack inversion, and the
-massager.
+**Where to find things**
+
+* The code: [`python/src/pydelivery/`](python/src/pydelivery/). Start with
+  [`python/README.md`](python/README.md), the reference for installation, XML
+  controls, data formats, the command line and validation against Java.
+* Method notes for the wavelet extractor and the massager, with the
+  comparison against Java:
+  [`python/docs/WAVELET_EXTRACTION.md`](python/docs/WAVELET_EXTRACTION.md).
+* The notebooks: [`python/examples/`](python/examples/), all committed with
+  their outputs (see [Notebooks](#notebooks)).
+* The method papers: [`Docs/`](Docs/).
+
+All figures on this page come from those notebooks. The
+[synthetic examples](#examples) have a known truth. The
+[real-data examples](#real-data-the-norton-training-set) use the Norton
+training data set: two wells, checkshots, horizons and three partial stacks.
 
 ---
 
@@ -75,6 +94,28 @@ The Python port keeps all of these.
 ---
 
 ## The workflow
+
+The three ported parts make one chain. The **well tie** turns wells and
+seismic into a wavelet and a noise level for each stack. The **inversion**
+turns seismic, horizons and rock physics into posterior samples, trace by
+trace. The **massager** turns those samples into maps, realisations and
+volumes that honour the wells.
+
+```mermaid
+flowchart LR
+    L[Well logs,<br/>checkshots, markers] --> WT
+    S[Partial stacks] --> WT[Bayesian well tie<br/>pydelivery.welltie]
+    WT --> W[Wavelet and noise<br/>for each stack]
+    W --> D[Delivery inversion<br/>trace by trace]
+    S --> D
+    H[Horizons,<br/>rock-physics trends] --> D
+    D --> P[Posterior samples]
+    P --> MS[Massager<br/>pydelivery.massager]
+    L --> MS
+    MS --> R[Maps, realisations,<br/>volumes]
+```
+
+The rest of this section is about the inversion itself.
 
 ```mermaid
 flowchart LR
@@ -259,13 +300,148 @@ trace by trace.
 
 ---
 
+## Real data: the Norton training set
+
+These three notebooks run the whole chain on real data. Only **NORTON_2** and
+**NORTON_3** of the five Norton wells lie inside the seismic survey, which has
+near (8-19°), mid (19-30°) and far (30-41°) stacks. The target is the
+**Jubilee** interval: oil sand at NORTON_3 (53 m, Sw ≈ 0.31) and wet sand at
+NORTON_2 (25 m). The data are not in the repository; the notebooks are
+committed with their outputs.
+
+### Bayesian well tie and wavelet extraction (`wavelet_extraction.ipynb`)
+
+The extractor estimates a wavelet for each stack together with its
+uncertainty, the noise level, small timing shifts between well and seismic,
+and a little "stretch and squeeze" of the checkshots. It does not ask you to
+choose the wavelet length. Each candidate length gets a **posterior
+probability** from the Bayesian evidence: longer wavelets always fit better,
+but they have to earn their extra coefficients.
+
+First, the Java test problem with a single reflection, where the true wavelet
+is known. Without noise the wavelet is recovered almost exactly, and the
+evidence picks the shortest length that contains it. With noise, the posterior draws
+(grey) show what the data cannot pin down.
+
+![Single-reflection test: recovered against true wavelet](Docs/images/welltie_single_reflection.png)
+
+On **Bonnie**, two real wells shipped with the Java code, the House timing
+shift agrees with the Java outputs. The noise levels are close, and slightly
+lower, because the fits are better. At Hut the Python code finds a better
+optimum than the Java run did (higher evidence by about 6 log units), so it
+prefers a shorter wavelet.
+
+At **Norton**, the checkshots, markers and horizons agree to about 4 ms. One
+extraction covers all three stacks: each stack gets its own wavelet, but
+each well has one timing shift. Two lessons came out of the tie:
+
+* **Condition the logs.** NORTON_2 has no shear log over its reservoir sand.
+  Unrepaired, that sand silently dropped out of the synthetic. Filling Vs and
+  density gaps from facies regressions fixed the tie.
+* **Centre the window on the target.** Over a wide 1.5-2.25 s window the
+  fitted wavelets underpredict the bright reservoir event, by up to 2 times
+  on the far stack. A 1.80-2.20 s window ties at correlations of 0.81-0.89 on
+  every stack at both wells. Those are the wavelets the inversion uses.
+
+![Norton ties: observed against synthetic, both wells, near, mid and far](Docs/images/welltie_norton_ties.png)
+
+*Ties over the full 1.5-2.25 s window, after log conditioning.*
+
+![Norton wavelets: target window against full window](Docs/images/welltie_norton_wavelets.png)
+
+*Wavelets from the target window (black, with posterior draws and a ±2 sd
+band) against the full-window wavelets (red dashes).*
+
+### A three-stack inversion through two wells (`norton_inversion.ipynb`)
+
+The inversion runs along a straight line through both wells, 126 traces,
+inverting the near, mid and far stacks together. The model has four layers
+whose times come from the horizons: overburden shale, the Manx unit, the
+Jubilee reservoir and the Atlas shale.
+
+![Near, mid and far stacks along the well line, with horizons](Docs/images/norton_sections.png)
+
+The rock physics comes from the logs. The shallow wet sands are much softer
+than the reservoir, so the reservoir's brine-sand trend is built by
+**fluid-substituting the NORTON_3 oil sands to brine** (Gassmann); Delivery
+then puts the oil back for each sample that holds oil.
+
+![Rock physics from the wells: vp-depth, vs-vp, and AI against vp/vs](Docs/images/norton_rock_physics.png)
+
+The QC compares the posterior-mean impedance with your reference AI
+inversion (a different method, shown for comparison, not as truth). The
+four-layer model reproduces most of the Jubilee event on all three stacks
+(about 75-80% of its energy). The thick shales' own internal reflections stay
+in the residual, because the model has no layers to make them.
+
+![Five-panel QC along the Norton line](Docs/images/norton_qc.png)
+
+The answers along the line: P(oil) in the Jubilee reservoir, its net-to-gross
+and its thickness.
+
+![P(oil), net-to-gross and thickness of the Jubilee reservoir along the line](Docs/images/norton_line_answers.png)
+
+| | NORTON_3 | NORTON_2 |
+|---|---|---|
+| Well | oil sand; 98% sand; 35 ms | **wet** sand; 90% sand; 16 ms |
+| Inversion | P(oil) 1.0; NG 0.95; 31 ms | P(oil) **0.77**; NG 0.83; 13 ms |
+
+The oil sand at NORTON_3 is found. **The wet sand at NORTON_2 is misread as
+oil**, though with much less certainty. Widening the sand prior barely
+changes that (P(oil) 0.73). At NORTON_2 the far stack brightens about as much
+as at the oil-filled NORTON_3, more than the brine-sand model can make. So a
+high P(oil) on this line means "oil-like AVO", and at the one wet well we can
+check, that was not oil. A shear log over the NORTON_2 sand would settle it.
+Where Jubilee is thickest and internally layered, one reservoir layer is not
+enough, and the thickness collapses at some traces. Two reservoir layers
+would fix that.
+
+### The massager: from trace posteriors to maps and volumes (`delivery_massager.ipynb`)
+
+Delivery's traces are inverted independently, so its samples have **no
+lateral correlation**. The massager does five things:
+
+1. takes each trace's median (not its mean, which invents thin sand where
+   layers pinch out) and its covariance;
+2. smooths both onto a map grid;
+3. kriges the trend through the wells;
+4. applies the truncation rules (net sand ≤ thickness, NG = net sand /
+   thickness);
+5. draws realisations that combine the inversion's vertical correlations
+   with a geological variogram.
+
+A synthetic lobe with a known truth shows each step:
+
+![Massager steps on a synthetic lobe](Docs/images/massager_steps.png)
+
+The point for volumes: **naive resampling of independent trace posteriors
+understates the volume uncertainty about five times**, and here its range
+misses the truth by a wide margin. The massaged range without wells contains
+it. All the estimates are biased high where the lobe pinches out (the paper's
+"thin-layer" problem), and with only two wells the conditioned range misses
+the truth too. The notebook quantifies both.
+
+![Net sand volume: naive resampling against massaged realisations](Docs/images/massager_volumes.png)
+
+On Norton, a coarse-grid inversion (234 traces over the survey) is massaged
+onto the full grid and conditioned to both wells.
+
+![Norton: P(oil) at the inverted traces, thickness, and net oil column before and after well conditioning](Docs/images/massager_norton_maps.png)
+
+The oil-filled pore volume of the Jubilee reservoir conditioned to the wells
+is **P10 / P50 / P90 = 17.1 / 19.6 / 22.0 million m3**. Naive resampling
+gives 17.2 / 18.1 / 19.0, a range about 3 times too narrow. As the inversion
+notebook warns, the volume is only as good as the fluid answer behind it.
+
+---
+
 ## Quick start (Python)
 
 ```bash
 git clone https://github.com/fergusrssmith/Delivery_Seismic_Welltie_CSEM
 cd Delivery_Seismic_Welltie_CSEM/python
 pip install -e ".[test,notebook]"
-pytest                                   # 49 tests, about a minute
+pytest                                   # 62 tests, about a minute
 jupyter notebook examples/synthetic_wedge.ipynb
 ```
 
@@ -289,9 +465,29 @@ r.pinchout_probability()
 r.quantile("thickness", [0.1, 0.5, 0.9])
 ```
 
+The wavelet extractor runs Java `WaveletExtraction.xml` projects directly, and
+the massager takes posterior samples at any set of trace positions:
+
+```bash
+pydelivery extract-wavelet WaveletExtraction.xml --fake-Vs --constrain-peak-arrival 0 1 -o wavelet.h5
+```
+
+```python
+from pydelivery.welltie import load_java_extraction, extract_wavelet
+wells, settings = load_java_extraction("WaveletExtraction.xml", peak_arrival=(0.0, 0.001))
+res = extract_wavelet(wells, settings)
+print(res.summary())                 # every wavelet length: evidence, probability, noise per stack
+
+from pydelivery.massager import Variogram, massage
+mm = massage(x, y, samples, ["thickness", "net_sand"], gx, gy,
+             trend_variogram=Variogram(300.0), interp_variogram=Variogram(1200.0), wells=observations)
+mm.trend, mm.sd_map("thickness"), mm.realisations(100)
+```
+
 [`python/README.md`](python/README.md) is the full reference. It covers XML
 controls, data formats, output properties, validation against Java and design
-notes.
+notes. [`python/docs/WAVELET_EXTRACTION.md`](python/docs/WAVELET_EXTRACTION.md)
+covers the wavelet extractor and the massager.
 
 ### Notebooks
 
@@ -319,7 +515,7 @@ and the massager are in
 
 | Path | Contents |
 |---|---|
-| [`python/`](python/) | **pydelivery**: source (`src/pydelivery`), tests, example notebooks and validation against Java |
+| [`python/`](python/) | **pydelivery**: the inverter, `welltie` (wavelet extraction) and `massager` in `src/pydelivery`; tests; example notebooks; validation against Java. Start at [`python/README.md`](python/README.md). |
 | [`Docs/`](Docs/) | The method papers: Delivery, wavelet extraction, DeliveryMassager, Delivery4D and CSEM 1-D. `Docs/images/` holds the figures on this page. |
 | [`au/csiro/JamesGunning/`](au/csiro/JamesGunning/) | Original Java source, including the test problems in `Tests/InverterTests`, `Tests/WaveletExtractorTests` and others |
 | [`NativeCodes/`](NativeCodes/) | Original C/Fortran source for DeliveryMassager |
@@ -356,8 +552,10 @@ and the massager are in
 ## Credits and licence
 
 Delivery and its method are the work of **James Gunning** (CSIRO), with the
-overall design concept by **Mike Glinsky** (BHP Billiton). See
-[`CREDITS`](CREDITS) for the full list of contributors to the original code.
+overall design concept by **Mike Glinsky** (BHP Billiton). The wavelet
+extractor is by Gunning and Glinsky (2006), and DeliveryMassager by Gunning,
+Glinsky and White (2007). See [`CREDITS`](CREDITS) for the full list of
+contributors to the original code.
 The Python port is an independent, AI-assisted rewrite by the maintainer of
 this fork.
 
